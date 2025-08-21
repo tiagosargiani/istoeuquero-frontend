@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IstoEuQuero — MVP</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --brand:#2563eb; --brand-2:#1d4ed8; }
+    body{ font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif; }
+    .badge{ @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium; }
+  </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200">
+    <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <div class="h-9 w-9 rounded-2xl bg-blue-600 flex items-center justify-center text-white font-bold">IQ</div>
+        <h1 class="text-xl font-bold text-slate-800">IstoEuQuero</h1>
+      </div>
+      <nav class="text-sm text-slate-600 hidden sm:block">MVP • simples e funcional</nav>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-8">
+    <!-- Alertas -->
+    <div id="toast" class="hidden fixed top-3 right-3 z-50 rounded-lg bg-slate-900/90 text-white text-sm px-4 py-2 shadow-lg"></div>
+
+    <!-- Modo Público (quando existir ?list=UUID) -->
+    <section id="publicView" class="hidden">
+      <div class="mb-6">
+        <h2 class="text-2xl font-bold text-slate-800">Lista: <span id="pubListTitle">—</span></h2>
+        <p class="text-slate-600" id="pubListDesc"></p>
+        <p class="text-slate-500 text-sm" id="pubListDate"></p>
+      </div>
+
+      <div id="publicItems" class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"></div>
+    </section>
+
+    <!-- Modo Dono (sem ?list=) -->
+    <section id="ownerView" class="hidden space-y-8">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h3 class="text-lg font-semibold mb-4">1) Criar usuário</h3>
+        <form id="formUser" class="grid gap-3 sm:grid-cols-3">
+          <input id="userName" class="border rounded-lg px-3 py-2" placeholder="Seu nome" required />
+          <input id="userEmail" type="email" class="border rounded-lg px-3 py-2" placeholder="Seu e-mail (opcional)" />
+          <button class="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2">Criar usuário</button>
+        </form>
+        <p class="text-sm text-slate-600 mt-2">ID do usuário: <span id="userId" class="font-mono"></span></p>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h3 class="text-lg font-semibold mb-4">2) Criar lista</h3>
+        <form id="formList" class="grid gap-3 sm:grid-cols-4">
+          <input id="listTitle" class="border rounded-lg px-3 py-2" placeholder="Título da lista" required />
+          <input id="listDesc" class="border rounded-lg px-3 py-2" placeholder="Descrição" />
+          <input id="listDate" type="date" class="border rounded-lg px-3 py-2" />
+          <button class="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2">Criar lista</button>
+        </form>
+        <div class="mt-3 text-sm text-slate-700">
+          <div>ID da lista: <span id="wishlistId" class="font-mono"></span></div>
+          <div class="mt-2 flex items-center gap-2">
+            <input id="shareLink" class="border rounded-lg px-3 py-2 w-full" readonly />
+            <button id="copyBtn" class="bg-slate-800 hover:bg-slate-900 text-white rounded-lg px-3 py-2">Copiar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h3 class="text-lg font-semibold mb-4">3) Adicionar item</h3>
+        <form id="formItem" class="grid gap-3 sm:grid-cols-3">
+          <input id="itemName" class="border rounded-lg px-3 py-2" placeholder="Nome do item" required />
+          <input id="itemUrl" class="border rounded-lg px-3 py-2" placeholder="Link do produto (Magalu, Amazon, etc.)" />
+          <button class="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2">Adicionar</button>
+        </form>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-semibold">Itens da lista</h3>
+          <button id="refreshBtn" class="text-sm px-3 py-1.5 rounded-lg border">Atualizar</button>
+        </div>
+        <div id="ownerItems" class="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="text-center text-xs text-slate-500 py-8">© 2025 IstoEuQuero — MVP</footer>
+
+  <script>
+    const API_BASE = 'https://minhalista-backend.onrender.com';
+
+    // Utils
+    const qs = (sel) => document.querySelector(sel);
+    const qsa = (sel) => Array.from(document.querySelectorAll(sel));
+    const params = new URLSearchParams(window.location.search);
+    const $toast = qs('#toast');
+
+    function toast(msg){
+      $toast.textContent = msg; $toast.classList.remove('hidden');
+      setTimeout(()=> $toast.classList.add('hidden'), 2200);
+    }
+
+    function save(key,val){ localStorage.setItem(key, JSON.stringify(val)); }
+    function load(key){ try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+
+    function fmtDate(iso){ if(!iso) return ''; try { return new Date(iso).toLocaleDateString('pt-BR'); } catch { return iso; } }
+
+    async function api(path, opts={}){
+      const res = await fetch(API_BASE + path, {
+        method: opts.method || 'GET',
+        headers: { 'Content-Type': 'application/json', ...(opts.headers||{}) },
+        body: opts.body ? JSON.stringify(opts.body) : undefined
+      });
+      const text = await res.text();
+      let json = null; try { json = text ? JSON.parse(text) : null; } catch{}
+      if(!res.ok){ throw new Error((json && (json.error||json.message)) || text || 'Erro de rede'); }
+      return json;
+    }
+
+    // ---------- Renderização de cards ----------
+    function itemCard(item, isPublic){
+      const bought = item.status === 'comprado';
+      const buyer = item.buyer_name ? `por ${item.buyer_name}` : '';
+      return `
+        <div class="border rounded-2xl p-4 bg-white shadow-sm">
+          <div class="flex items-start justify-between gap-2">
+            <h4 class="font-semibold text-slate-800">${escapeHtml(item.name)}</h4>
+            <span class="text-xs px-2 py-1 rounded-full ${bought ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+              ${bought ? 'Comprado' : 'Disponível'}
+            </span>
+          </div>
+          ${item.url ? `<a class="block text-sm text-blue-700 underline mt-2 break-all" href="${escapeAttr(item.url)}" target="_blank" rel="noopener">Ver produto</a>` : ''}
+          ${bought && buyer ? `<p class="text-xs text-slate-500 mt-2">${buyer}</p>` : ''}
+          <div class="mt-3">
+            ${!bought ? `<button data-id="${item.id}" class="presentearBtn w-full bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-2">Presentear</button>` : ''}
+          </div>
+        </div>`;
+    }
+
+    function itemCardOwner(item){
+      const bought = item.status === 'comprado';
+      const buyer = item.buyer_name ? `por ${item.buyer_name}` : '';
+      return `
+        <div class="border rounded-2xl p-4 bg-white">
+          <div class="flex items-start justify-between gap-2">
+            <h4 class="font-semibold text-slate-800">${escapeHtml(item.name)}</h4>
+            <span class="text-xs px-2 py-1 rounded-full ${bought ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+              ${bought ? 'Comprado' : 'Disponível'}
+            </span>
+          </div>
+          ${item.url ? `<a class="block text-sm text-blue-700 underline mt-2 break-all" href="${escapeAttr(item.url)}" target="_blank" rel="noopener">Ver produto</a>` : ''}
+          ${bought && buyer ? `<p class="text-xs text-slate-500 mt-2">${buyer}</p>` : ''}
+        </div>`;
+    }
+
+    function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c])); }
+    function escapeAttr(s){ return String(s).replace(/"/g,'&quot;'); }
+
+    // ---------- Ações públicas ----------
+    async function loadPublic(listId){
+      try{
+        const data = await api(`/wishlists/${listId}`);
+        qs('#pubListTitle').textContent = data.wishlist.title || 'Minha Lista';
+        qs('#pubListDesc').textContent = data.wishlist.description || '';
+        qs('#pubListDate').textContent = data.wishlist.event_date ? `Evento: ${fmtDate(data.wishlist.event_date)}` : '';
+
+        const container = qs('#publicItems');
+        container.innerHTML = (data.items || []).map(i => itemCard(i, true)).join('');
+
+        // Bind para botoes de presentear
+        qsa('.presentearBtn').forEach(btn => btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-id');
+          const buyer = prompt('Seu nome para confirmar a compra/reserva:');
+          if(!buyer) return;
+          try{
+            await api(`/items/${id}/buy`, { method:'PUT', body:{ buyer_name: buyer } });
+            toast('Item reservado/comprado com sucesso!');
+            loadPublic(listId);
+          }catch(err){ toast('Erro: ' + err.message); }
+        }));
+      }catch(err){
+        toast('Erro ao carregar lista: ' + err.message);
+      }
+    }
+
+    // ---------- Ações do dono ----------
+    async function createUser(e){
+      e.preventDefault();
+      const name = qs('#userName').value.trim();
+      const email = qs('#userEmail').value.trim() || undefined;
+      try{
+        const data = await api('/users', { method:'POST', body:{ name, email } });
+        save('ieq_user_id', data.id);
+        qs('#userId').textContent = data.id;
+        toast('Usuário criado!');
+      }catch(err){ toast('Erro: '+err.message); }
+    }
+
+    async function createList(e){
+      e.preventDefault();
+      const userId = load('ieq_user_id');
+      if(!userId){ toast('Crie um usuário primeiro.'); return; }
+      const title = qs('#listTitle').value.trim();
+      const description = qs('#listDesc').value.trim() || undefined;
+      const event_date = qs('#listDate').value || undefined;
+      try{
+        const data = await api('/wishlists', { method:'POST', body:{ user_id:userId, title, description, event_date } });
+        save('ieq_wishlist_id', data.id);
+        qs('#wishlistId').textContent = data.id;
+        const share = `${window.location.origin}${window.location.pathname}?list=${data.id}`;
+        qs('#shareLink').value = share;
+        toast('Lista criada!');
+        await loadOwnerItems();
+      }catch(err){ toast('Erro: '+err.message); }
+    }
+
+    async function addItem(e){
+      e.preventDefault();
+      const wishlistId = load('ieq_wishlist_id');
+      if(!wishlistId){ toast('Crie uma lista primeiro.'); return; }
+      const name = qs('#itemName').value.trim();
+      const url = qs('#itemUrl').value.trim() || undefined;
+      try{
+        await api(`/wishlists/${wishlistId}/items`, { method:'POST', body:{ name, url } });
+        qs('#itemName').value = '';
+        qs('#itemUrl').value = '';
+        toast('Item adicionado!');
+        await loadOwnerItems();
+      }catch(err){ toast('Erro: '+err.message); }
+    }
+
+    async function loadOwnerItems(){
+      const wishlistId = load('ieq_wishlist_id');
+      if(!wishlistId){ qs('#ownerItems').innerHTML = '<p class="text-slate-500">Crie uma lista para visualizar os itens.</p>'; return; }
+      try{
+        const data = await api(`/wishlists/${wishlistId}`);
+        const container = qs('#ownerItems');
+        container.innerHTML = (data.items || []).map(itemCardOwner).join('');
+        // Atualiza link de compartilhamento
+        const share = `${window.location.origin}${window.location.pathname}?list=${wishlistId}`;
+        qs('#shareLink').value = share;
+      }catch(err){ qs('#ownerItems').innerHTML = `<p class="text-red-600">Erro ao carregar itens: ${err.message}</p>`; }
+    }
+
+    // ---------- Listeners ----------
+    qs('#formUser').addEventListener('submit', createUser);
+    qs('#formList').addEventListener('submit', createList);
+    qs('#formItem').addEventListener('submit', addItem);
+    qs('#refreshBtn').addEventListener('click', loadOwnerItems);
+    qs('#copyBtn').addEventListener('click', (e)=>{ e.preventDefault(); const val = qs('#shareLink').value; if(!val) return; navigator.clipboard.writeText(val); toast('Link copiado!'); });
+
+    // ---------- Boot ----------
+    (function init(){
+      const listId = params.get('list');
+      if(listId){
+        qs('#publicView').classList.remove('hidden');
+        loadPublic(listId);
+      } else {
+        qs('#ownerView').classList.remove('hidden');
+        const userId = load('ieq_user_id'); if(userId) qs('#userId').textContent = userId;
+        const wishlistId = load('ieq_wishlist_id'); if(wishlistId) qs('#wishlistId').textContent = wishlistId;
+        if(wishlistId){ loadOwnerItems(); }
+      }
+    })();
+  </script>
+</body>
+</html>
